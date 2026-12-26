@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>KOTA BEBAS — Open World 3D</title>
+<style>
+:root{--glass:rgba(8,20,32,.78);--line:rgba(255,255,255,.18);--cyan:#50d9ff;--gold:#ffd166}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;color:#fff;font-family:Inter,system-ui,Arial,sans-serif;touch-action:none}
+canvas{display:block}
+.panel{background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(12px);border-radius:14px;box-shadow:0 8px 30px #0003}
+#hud{position:fixed;left:14px;top:14px;z-index:5;padding:12px 15px;min-width:190px;font-size:13px;line-height:1.65}
+#brand{font-weight:900;letter-spacing:1.6px;font-size:14px;color:var(--cyan)}
+#objective{color:var(--gold);font-weight:700}
+#help{position:fixed;right:14px;top:14px;z-index:5;padding:11px 13px;font-size:12px;line-height:1.6;max-width:225px}
+#map{position:fixed;right:14px;bottom:14px;width:160px;height:160px;z-index:5;border-radius:14px;border:1px solid #ffffff66;background:#07131dcc}
+#toast{position:fixed;top:20%;left:50%;transform:translateX(-50%);z-index:10;padding:11px 17px;display:none;text-align:center;max-width:90%;font-size:14px}
+#menu{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:18px;background:linear-gradient(130deg,#061522dd,#0a1b2dcc)}
+#menu .card{width:min(560px,100%);padding:25px}
+h1{font-size:clamp(28px,7vw,48px);line-height:1;margin:8px 0;color:white;letter-spacing:-1.5px}
+.sub{color:#b9d6e5;line-height:1.5}
+button,select{font:inherit}
+.btn{border:0;border-radius:10px;padding:11px 16px;background:var(--cyan);color:#062030;font-weight:800;cursor:pointer}
+.btn.secondary{background:#ffffff18;color:#fff;border:1px solid var(--line)}
+.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-top:12px}
+select{background:#102638;color:#fff;border:1px solid var(--line);border-radius:9px;padding:9px}
+.small{font-size:11px;color:#a9c3d1;line-height:1.5}
+#mobile{display:none;position:fixed;left:12px;bottom:18px;z-index:8;grid-template-columns:repeat(3,52px);gap:6px}
+#mobile button,#mobileActions button{height:50px;border:1px solid #ffffff55;border-radius:13px;background:#0a2034c9;color:white;font-weight:800;touch-action:none}
+#mobileActions{display:none;position:fixed;right:12px;bottom:18px;z-index:8;gap:7px;flex-direction:column}
+#mobileActions button{padding:0 12px;min-width:92px;height:43px;font-size:11px}
+#crosshair{position:fixed;left:50%;top:50%;z-index:4;width:5px;height:5px;border-radius:50%;background:#fff9;pointer-events:none}
+#settings{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:15;display:none;width:min(360px,92vw);padding:18px}
+#settings h3{margin:0 0 8px}
+@media(pointer:coarse){#mobile,#mobileActions{display:grid}#help{display:none}#map{width:120px;height:120px;bottom:12px;right:12px}#hud{font-size:11px;min-width:155px;padding:9px 11px}}
+</style>
+</head>
+<body>
+<div id="hud" class="panel">
+ <div id="brand">KOTA BEBAS <span style="color:#fff">/ OPEN WORLD</span></div>
+ <div>💵 Uang: <b id="money">Rp 0</b></div>
+ <div>⭐ Misi: <b id="mission">Mulai jelajah kota</b></div>
+ <div>📍 Lokasi: <b id="progress">0 / 6</b></div>
+ <div>🚘 Kendaraan: <b id="vehicle">Jalan kaki</b></div>
+ <div>🎨 Grafik: <b id="qualityLabel">AUTO</b></div>
+</div>
+<div id="help" class="panel">WASD / panah: bergerak<br>Shift: berlari<br>E: interaksi / masuk mobil<br>F: ganti kendaraan • P: jeda<br>P: jeda • Esc: pengaturan<br><span class="small">Dekati warga, kendaraan, toko, dan penanda misi.</span></div>
+<canvas id="map" width="320" height="320"></canvas>
+<div id="toast" class="panel"></div><div id="crosshair"></div>
+<div id="pauseOverlay" class="panel" style="display:none;position:fixed;z-index:14;left:50%;top:50%;transform:translate(-50%,-50%);padding:22px 28px;text-align:center">
+ <h2 style="margin:0 0 8px">GAME DIJEDA</h2><p class="small">Tekan P atau tombol lanjut untuk kembali.</p>
+ <button class="btn" id="resume">LANJUTKAN</button>
+</div>
+<div id="mobile">
+ <span></span><button data-key="arrowup">▲</button><span></span>
+ <button data-key="arrowleft">◀</button><button data-key="arrowdown">▼</button><button data-key="arrowright">▶</button>
+</div>
+<div id="mobileActions">
+ <button id="actE">INTERAKSI</button><button id="actF">GANTI MOBIL</button><button id="actRun">LARI</button>
+</div>
+<div id="settings" class="panel">
+ <h3>Pengaturan Game</h3>
+ <div class="small">Pilih kualitas grafis. Mode AUTO menyesuaikan perangkat dan pengaturan hemat data browser.</div>
+ <div class="row"><label for="quality">Kualitas:</label><select id="quality"><option value="auto">AUTO — adaptif</option><option value="high">HD — tinggi</option><option value="medium">SEDANG</option><option value="low">HEMAT — ringan</option></select></div>
+ <div class="row"><button class="btn" id="apply">Terapkan</button><button class="btn secondary" id="closeSettings">Tutup</button></div>
+ <div class="row"><button class="btn secondary" id="saveGame">SIMPAN PROGRES</button><button class="btn secondary" id="loadGame">MUAT PROGRES</button></div>
+ <p class="small" id="qualityInfo"></p>
+ <p class="small">Progres disimpan di penyimpanan browser pada perangkat ini.</p>
+</div>
+<div id="menu">
+ <div class="card panel">
+  <div id="brand">STUDIO INDEPENDEN MEMPERSEMBAHKAN</div>
+  <h1>KOTA<br><span style="color:var(--cyan)">BEBAS</span></h1>
+  <p class="sub">Petualangan open-world 3D. Jelajahi kota, temui warga, cari uang, pilih kendaraan, dan selesaikan misi.</p>
+  <div class="row"><button class="btn" id="start">MULAI PETUALANGAN</button><button class="btn secondary" id="openSettings">PENGATURAN GRAFIK</button></div>
+  <p class="small">Kontrol PC: WASD / panah, Shift, E, F, Esc. HP: gunakan tombol layar. Game memerlukan internet untuk memuat engine 3D pertama kali.</p>
+ </div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+// ---------- Adaptive graphics ----------
+const conn=navigator.connection||navigator.mozConnection||navigator.webkitConnection;
+const weakDevice=(navigator.hardwareConcurrency||4)<=4 || (navigator.deviceMemory||4)<=4;
+const weakNet=!!(conn&&(conn.saveData||/2g|slow-2g/.test(conn.effectiveType||'')));
+let qualityMode='auto',quality='medium';
+function chooseQuality(mode){
+ qualityMode=mode;
+ quality=mode==='auto'?(weakDevice||weakNet?'low':(navigator.hardwareConcurrency||4)>=8?'high':'medium'):mode;
+ document.getElementById('qualityLabel').textContent=mode.toUpperCase()==='AUTO'?'AUTO ('+quality.toUpperCase()+')':quality.toUpperCase();
+ document.getElementById('qualityInfo').textContent='Perangkat: '+(navigator.hardwareConcurrency||'—')+' core • Koneksi: '+(conn?.effectiveType||'tidak terdeteksi')+' • Mode aktif: '+quality.toUpperCase()+'.';
+ if(renderer){
+  renderer.setPixelRatio(Math.min(devicePixelRatio,quality==='high'?2:quality==='medium'?1.5:1));
+  renderer.shadowMap.enabled=quality!=='low';
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  sun.shadow.mapSize.setScalar(quality==='high'?2048:quality==='medium'?1024:512);
+  renderer.toneMappingExposure=quality==='high'?1.12:1;
+ }
+}
+let renderer,sun;
+
+// ---------- Scene ----------
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x91cce8);scene.fog=new THREE.Fog(0x91cce8,quality==='low'?55:85,quality==='low'?115:190);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,400);
+renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xe6f6ff,0x43533d,2));
+sun=new THREE.DirectionalLight(0xfff2d5,2.3);sun.position.set(-40,70,35);sun.castShadow=true;scene.add(sun);
+const mat=(c,r=.85,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(260,260),mat(0x548c55));ground.rotation.x=-Math.PI/2;ground.position.y=-.12;ground.receiveShadow=true;scene.add(ground);
+const roadMat=mat(0x303941),sideMat=mat(0xb5b5ae),paint=mat(0xf5e9a7);
+for(let p=-105;p<=105;p+=30){
+ const a=new THREE.Mesh(new THREE.BoxGeometry(250,.09,11),roadMat);a.position.set(0,0,p);scene.add(a);
+ const b=new THREE.Mesh(new THREE.BoxGeometry(11,.09,250),roadMat);b.position.set(p,0,0);scene.add(b);
+ for(let t=-120;t<120;t+=8){const l=new THREE.Mesh(new THREE.BoxGeometry(3,.015,.12),paint);l.position.set(t,.06,p);scene.add(l);const v=new THREE.Mesh(new THREE.BoxGeometry(.12,.015,3),paint);v.position.set(p,.06,t);scene.add(v)}
+ const s1=new THREE.Mesh(new THREE.BoxGeometry(250,.18,1.6),sideMat);s1.position.set(0,.03,p+6.4);scene.add(s1);
+ const s2=new THREE.Mesh(new THREE.BoxGeometry(1.6,.18,250),sideMat);s2.position.set(p+6.4,.03,0);scene.add(s2);
+}
+const buildings=[],solidProps=[],landmarks=[],npcs=[],traffic=[],vehicles=[];
+const buildingColors=[0xd7c4a6,0x9fb8c6,0xdedbd3,0xb5a6c9,0xcbb58e,0x91aaa0,0xdca58e,0x8499a9];
+function building(x,z,w,d,h,color){
+ const g=new THREE.Group();
+ const body=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));body.position.y=h/2;body.castShadow=true;body.receiveShadow=true;g.add(body);
+ const roof=new THREE.Mesh(new THREE.BoxGeometry(w*.3,.65,d*.3),mat(0x64717a));roof.position.y=h+.32;g.add(roof);
+ if(quality!=='low')for(let y=2.3;y<h-1;y+=3.5)for(let xx=-w/2+1.4;xx<w/2-1;xx+=2.6){
+  const win=new THREE.Mesh(new THREE.BoxGeometry(.95,1.25,.055),mat(0x5796ad,.3,.1));win.position.set(xx,y,d/2+.035);g.add(win);
+  const win2=win.clone();win2.position.z=-d/2-.035;win2.rotation.y=Math.PI;g.add(win2);
+ }
+ g.position.set(x,0,z);scene.add(g);buildings.push({x,z,rw:w/2+.8,rd:d/2+.8});
+}
+for(let x=-75;x<=75;x+=30)for(let z=-75;z<=75;z+=30){
+ if(Math.abs(x)<17&&Math.abs(z)<17)continue;
+ building(x+(Math.random()-.5)*3,z+(Math.random()-.5)*3,10+Math.random()*5,10+Math.random()*5,9+Math.random()*24,buildingColors[Math.floor(Math.random()*buildingColors.length)]);
+}
+function tree(x,z,s=1){
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18*s,.27*s,2*s,7),mat(0x71472a));trunk.position.set(x,s,z);scene.add(trunk);
+ const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(1.25*s,1),mat(0x287944));crown.position.set(x,2.5*s,z);crown.castShadow=true;scene.add(crown);
+}
+for(let x=-92;x<=92;x+=15)for(let z=-92;z<=92;z+=30)if(Math.random()>.3)tree(x+(Math.random()-.5)*3,z,0.8+Math.random()*.5);
+function shop(x,z,name,color){
+ const g=new THREE.Group(),body=new THREE.Mesh(new THREE.BoxGeometry(9,5,7),mat(color));body.position.y=2.5;body.castShadow=true;g.add(body);
+ const awning=new THREE.Mesh(new THREE.BoxGeometry(9.3,.35,7.3),mat(0x293e4b));awning.position.y=5.1;g.add(awning);
+ const window=new THREE.Mesh(new THREE.BoxGeometry(3.5,2.2,.08),mat(0x70b8ce,.25));window.position.set(0,2,3.56);g.add(window);
+ const sign=new THREE.Mesh(new THREE.BoxGeometry(5.5,.8,.18),mat(0xffd35a));sign.position.set(0,4.2,3.62);g.add(sign);
+ g.position.set(x,0,z);scene.add(g);landmarks.push({x,z,name});
+}
+shop(-16,25,'MINIMARKET',0xe8e8e1);shop(17,-25,'GARASI',0x7998b1);shop(45,15,'KAFE KOTA',0xd6a47b);
+
+// ---------- Player ----------
+const player=new THREE.Group();
+const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.36,.72,5,10),mat(0x1476c8));torso.position.y=1.05;torso.castShadow=true;player.add(torso);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.31,16,12),mat(0xffc69d));head.position.y=1.83;player.add(head);
+const hair=new THREE.Mesh(new THREE.SphereGeometry(.32,16,10,0,Math.PI*2,0,Math.PI/2),mat(0x29221e));hair.position.y=1.97;player.add(hair);
+player.position.set(0,0,12);scene.add(player);
+
+// ---------- Vehicles ----------
+function createCar(color,type='car'){
+ const g=new THREE.Group(),isBike=type==='bike';
+ const shell=new THREE.Mesh(isBike?new THREE.CapsuleGeometry(.3,.8,4,8):new THREE.BoxGeometry(2.05,.65,3.8),mat(color,.42,.08));shell.position.y=isBike?1:.72;g.add(shell);
+ if(!isBike){const cab=new THREE.Mesh(new THREE.BoxGeometry(1.55,.8,1.8),mat(0x7bb8cc,.28));cab.position.set(0,1.43,-.1);g.add(cab)}
+ const wheelGeo=new THREE.CylinderGeometry(isBike?.25:.38,isBike?.25:.38,.2,16);
+ for(const x of (isBike?[0]:[-1,1]))for(const z of (isBike?[-.85,.85]:[-1.25,1.25])){
+  const w=new THREE.Mesh(wheelGeo,mat(0x17191d));w.rotation.z=Math.PI/2;w.position.set(x,isBike?.45:.4,z);g.add(w)
+ }
+ return g;
+}
+const playerCar=createCar(0xd93c36);playerCar.position.set(4,0,12);scene.add(playerCar);vehicles.push({g:playerCar,type:'Mobil merah'});
+const bike=createCar(0xf0b52c,'bike');bike.position.set(-4,0,12);scene.add(bike);vehicles.push({g:bike,type:'Motor kuning'});
+let activeVehicle=0,driving=false,carAngle=0;
+function createTraffic(x,z,color,axis,dir){const g=createCar(color);g.position.set(x,0,z);scene.add(g);traffic.push({g,axis,dir})}
+createTraffic(-35,8,0xe2b83e,'x',1);createTraffic(35,-8,0x4c80d5,'x',-1);createTraffic(8,55,0xececec,'z',1);createTraffic(-8,-55,0x42a66b,'z',-1);
+function makeNPC(x,z,color,phase){
+ const g=new THREE.Group(),t=new THREE.Mesh(new THREE.CapsuleGeometry(.27,.6,4,8),mat(color));t.position.y=.85;g.add(t);
+ const h=new THREE.Mesh(new THREE.SphereGeometry(.24,12,10),mat(0xffc69d));h.position.y=1.53;g.add(h);
+ g.position.set(x,0,z);scene.add(g);npcs.push({g,x,z,phase});
+}
+makeNPC(-8,4,0xe6a23c,0);makeNPC(9,-5,0x8d6bd1,1.4);makeNPC(-20,-30,0x2b9c86,2.2);makeNPC(30,20,0xd75b5b,3.1);makeNPC(50,-30,0x5795c9,4);
+
+// ---------- Missions and rewards ----------
+const missionPoints=[[-15,12],[15,-12],[-45,-15],[45,45],[0,-75],[70,-45]];
+const markers=missionPoints.map(([x,z],i)=>{
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(1.35,.16,10,28),new THREE.MeshStandardMaterial({color:0x35dfff,emissive:0x087b9e,emissiveIntensity:1.1}));ring.rotation.x=Math.PI/2;ring.position.set(x,.3,z);scene.add(ring);
+ const beam=new THREE.Mesh(new THREE.CylinderGeometry(.07,.07,4,8),new THREE.MeshBasicMaterial({color:0x35dfff,transparent:true,opacity:.5}));beam.position.set(x,2,z);scene.add(beam);
+ return {x,z,ring,beam,done:false};
+});
+let money=0,score=0,toastTimer,paused=false;
+let worldClock=0.22; // waktu dunia: mulai pagi
+function saveProgress(){
+ try{
+  const data={money,score,player:{x:player.position.x,z:player.position.z},vehiclePositions:vehicles.map(v=>({x:v.g.position.x,z:v.g.position.z,rotation:v.g.rotation.y})),markers:markers.map(m=>m.done),savedAt:new Date().toISOString()};
+  localStorage.setItem('kotaBebas3DSave',JSON.stringify(data));toast('Progres berhasil disimpan di browser.');
+ }catch(e){toast('Penyimpanan tidak tersedia di browser ini.');}
+}
+function loadProgress(){
+ try{
+  const raw=localStorage.getItem('kotaBebas3DSave');if(!raw){toast('Belum ada progres tersimpan.');return}
+  const d=JSON.parse(raw);money=Number(d.money)||0;score=Number(d.score)||0;
+  if(d.player){player.position.x=Number(d.player.x)||0;player.position.z=Number(d.player.z)||0}
+  if(Array.isArray(d.vehiclePositions))d.vehiclePositions.forEach((v,i)=>{if(vehicles[i]&&Number.isFinite(v.x)&&Number.isFinite(v.z)){vehicles[i].g.position.set(v.x,0,v.z);vehicles[i].g.rotation.y=Number(v.rotation)||0}});
+  if(Array.isArray(d.markers))d.markers.forEach((done,i)=>{if(markers[i]){markers[i].done=!!done;markers[i].ring.visible=!done;markers[i].beam.visible=!done}});
+  score=markers.filter(m=>m.done).length;updateHUD();toast('Progres berhasil dimuat.');
+ }catch(e){toast('Data simpanan tidak dapat dibaca.');}
+}
+function togglePause(){if(!started)return;paused=!paused;document.getElementById('pauseOverlay').style.display=paused?'block':'none';}
+
+function toast(t){const el=document.getElementById('toast');el.textContent=t;el.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.style.display='none',2100)}
+function updateHUD(){document.getElementById('money').textContent='Rp '+money.toLocaleString('id-ID');document.getElementById('progress').textContent=score+' / '+markers.length;document.getElementById('mission').textContent=score===markers.length?'Semua misi selesai!':'Kunjungi penanda biru'}
+function actor(){return driving?vehicles[activeVehicle].g:player}
+function toggleVehicle(){
+ if(driving){driving=false;player.position.set(actor().position.x+2.4,0,actor().position.z);player.visible=true;vehicles.forEach(v=>v.g.visible=true);toast('Kamu keluar dari kendaraan.');return}
+ let nearest=-1,best=5;
+ vehicles.forEach((v,i)=>{const d=player.position.distanceTo(v.g.position);if(d<best){best=d;nearest=i}});
+ if(nearest<0){toast('Dekati mobil atau motor untuk masuk.');return}
+ activeVehicle=nearest;driving=true;player.visible=false;vehicles.forEach((v,i)=>v.g.visible=i===activeVehicle);carAngle=vehicles[activeVehicle].g.rotation.y;toast('Kendaraan: '+vehicles[activeVehicle].type);
+}
+function changeVehicle(){if(driving){toast('Keluar dulu untuk mengganti kendaraan.');return}const nearest=vehicles.reduce((a,v,i)=>({i,d:Math.min(a.d,player.position.distanceTo(v.g.position))}),{i:0,d:Infinity});activeVehicle=(activeVehicle+1)%vehicles.length;toast('Pilihan kendaraan: '+vehicles[activeVehicle].type+'. Dekati untuk masuk.')}
+function interact(){
+ const a=actor();
+ for(const n of npcs)if(a.position.distanceTo(n.g.position)<3.2){toast('Warga: Halo! Selamat menikmati kota.');return}
+ for(const l of landmarks)if(Math.hypot(a.position.x-l.x,a.position.z-l.z)<8){if(l.name==='MINIMARKET'){toast('Minimarket: semoga perjalananmu menyenangkan!');}else if(l.name==='GARASI'){toast('Garasi: kamu bisa mengganti kendaraan di sini.');}else toast('Kafe Kota: tempat istirahat setelah berpetualang.');return}
+ if(!driving)toggleVehicle();else toast('Tekan E untuk keluar dari kendaraan.');
+}
+
+// ---------- Controls ----------
+const keys={};
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]=true;if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();if(k==='e'&&!e.repeat)interact();if(k==='f'&&!e.repeat)changeVehicle();if(k==='p'&&!e.repeat)togglePause();if(k==='escape')settings.style.display=settings.style.display==='block'?'none':'block';if(e.key==='F5'){e.preventDefault();saveProgress()}if(e.key==='F9'){e.preventDefault();loadProgress()}});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+document.querySelectorAll('[data-key]').forEach(b=>{const k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
+document.getElementById('actE').onclick=interact;document.getElementById('actF').onclick=changeVehicle;
+document.getElementById('actRun').onpointerdown=()=>keys.shift=true;document.getElementById('actRun').onpointerup=()=>keys.shift=false;
+
+// ---------- Minimap ----------
+function drawMap(a){
+ const c=document.getElementById('map'),ctx=c.getContext('2d');ctx.clearRect(0,0,320,320);ctx.fillStyle='#1c382f';ctx.fillRect(0,0,320,320);
+ ctx.strokeStyle='#77828a';ctx.lineWidth=11;for(let p=0;p<320;p+=40){ctx.beginPath();ctx.moveTo(p,0);ctx.lineTo(p,320);ctx.stroke();ctx.beginPath();ctx.moveTo(0,p);ctx.lineTo(320,p);ctx.stroke()}
+ const px=x=>160+x*1.15,py=z=>160+z*1.15;
+ ctx.fillStyle='#f6c85f';landmarks.forEach(l=>ctx.fillRect(px(l.x)-5,py(l.z)-5,10,10));
+ markers.forEach(m=>{if(!m.done){ctx.fillStyle='#42ddff';ctx.beginPath();ctx.arc(px(m.x),py(m.z),5,0,7);ctx.fill()}});
+ ctx.fillStyle='#ff594f';ctx.beginPath();ctx.arc(px(a.position.x),py(a.position.z),7,0,7);ctx.fill();
+}
+
+// ---------- Main loop ----------
+let started=false,night=false;const clock=new THREE.Clock();
+function animate(){
+ requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04),time=performance.now()*.001;
+ if(started&&!paused){
+  worldClock=(worldClock+dt*.0025)%1;
+  const daylight=Math.max(.12,Math.sin(worldClock*Math.PI*2)*.5+.5);
+  sun.intensity=.35+daylight*2.2;
+  scene.background.setHSL(.56,.42,.22+daylight*.34);
+  scene.fog.color.copy(scene.background);
+ }
+ // Traffic and pedestrians
+ npcs.forEach(n=>{n.g.position.x=n.x+Math.sin(time*.45+n.phase)*1.8;n.g.position.z=n.z+Math.cos(time*.4+n.phase)*1.4;n.g.rotation.y=Math.sin(time*.5+n.phase)*.5});
+ traffic.forEach(t=>{if(t.axis==='x'){t.g.position.x+=t.dir*dt*5;if(t.g.position.x>112)t.g.position.x=-112;if(t.g.position.x< -112)t.g.position.x=112}else{t.g.position.z+=t.dir*dt*5;if(t.g.position.z>112)t.g.position.z=-112;if(t.g.position.z< -112)t.g.position.z=112}});
+ const a=actor();
+ if(started&&!paused){
+  let dx=0,dz=0;if(keys.w||keys.arrowup)dz-=1;if(keys.s||keys.arrowdown)dz+=1;if(keys.a||keys.arrowleft)dx-=1;if(keys.d||keys.arrowright)dx+=1;
+  if(driving){
+   if(keys.a||keys.arrowleft)carAngle+=dt*1.65;if(keys.d||keys.arrowright)carAngle-=dt*1.65;
+   const v=vehicles[activeVehicle].g;v.rotation.y=carAngle;
+   const throttle=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0),speed=(activeVehicle===1?10:15)*throttle*dt;
+   const nx=v.position.x+Math.sin(carAngle)*speed,nz=v.position.z+Math.cos(carAngle)*speed;
+   if(!blocked(nx,nz)){v.position.x=nx;v.position.z=nz}
+  }else{
+   const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;const speed=keys.shift?9:5.8;
+   const nx=player.position.x+dx*speed*dt,nz=player.position.z+dz*speed*dt;
+   if(!blocked(nx,nz)){player.position.x=nx;player.position.z=nz}
+   if(dx||dz)player.rotation.y=Math.atan2(dx,dz);
+  }
+  markers.forEach(m=>{m.ring.rotation.z+=dt*.65;m.beam.material.opacity=.35+Math.sin(time*2)*.15;if(!m.done&&Math.hypot(a.position.x-m.x,a.position.z-m.z)<3){m.done=true;m.ring.visible=false;m.beam.visible=false;score++;money+=5000;updateHUD();toast('Misi lokasi selesai! +Rp 5.000');if(score===markers.length)toast('🎉 Hebat! Semua misi kota selesai. Kamu mendapat Rp 30.000!')}});
+ }
+ const target=new THREE.Vector3(a.position.x,1.2,a.position.z);
+ const offset=driving?new THREE.Vector3(-Math.sin(carAngle)*9,6,-Math.cos(carAngle)*9):new THREE.Vector3(0,6.5,9);
+ camera.position.lerp(target.clone().add(offset),.09);camera.lookAt(target);
+ drawMap(a);renderer.render(scene,camera);
+}
+function blocked(x,z){if(Math.abs(x)>118||Math.abs(z)>118)return true;return buildings.some(b=>Math.abs(x-b.x)<b.rw&&Math.abs(z-b.z)<b.rd)}
+// ---------- Menu/settings ----------
+const menu=document.getElementById('menu'),settings=document.getElementById('settings');
+document.getElementById('start').onclick=()=>{menu.style.display='none';started=true;toast('Petualangan dimulai! Cari penanda biru di peta.')};
+document.getElementById('openSettings').onclick=()=>settings.style.display='block';
+document.getElementById('closeSettings').onclick=()=>settings.style.display='none';
+document.getElementById('apply').onclick=()=>{chooseQuality(document.getElementById('quality').value);settings.style.display='none';toast('Pengaturan grafis diterapkan.')};
+document.getElementById('saveGame').onclick=saveProgress;
+document.getElementById('loadGame').onclick=loadProgress;
+document.getElementById('resume').onclick=togglePause;
+chooseQuality('auto');updateHUD();animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,quality==='high'?2:quality==='medium'?1.5:1))});
+if(conn&&conn.addEventListener)conn.addEventListener('change',()=>{if(qualityMode==='auto'){chooseQuality('auto');toast('Kualitas grafis disesuaikan dengan koneksi.')}});
+addEventListener('beforeunload',()=>{try{const d={money,score,player:{x:player.position.x,z:player.position.z},vehiclePositions:vehicles.map(v=>({x:v.g.position.x,z:v.g.position.z,rotation:v.g.rotation.y})),markers:markers.map(m=>m.done)};localStorage.setItem('kotaBebas3DSave',JSON.stringify(d))}catch(e){}});
+</script>
+</body>
+</html>
